@@ -1,0 +1,16 @@
+# Секреты и рабочие данные
+.env
+.env.local
+data/
+pihole/etc-pihole/
+pihole/etc-dnsmasq.d/
+
+# Логи и мусор
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Редакторы
+.idea/
+.vscode/

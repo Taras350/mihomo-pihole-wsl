@@ -1,0 +1,237 @@
+# mihomo + Pi-hole для Docker Desktop / WSL2
+
+Стек из двух контейнеров для Windows:
+
+- **mihomo** — локальный HTTP + SOCKS5 прокси на `127.0.0.1:1080` и веб-панель на `127.0.0.1:9090`;
+- **Pi-hole** — DNS-блокировщик рекламы на `127.0.0.1:53` и веб-панель на `127.0.0.1:8080`.
+
+mihomo берётся готовым образом [wiktorbgu/mihomo-mikrotik](https://hub.docker.com/r/wiktorbgu/mihomo-mikrotik), Pi-hole — официальным `pihole/pihole`. **Ничего не собирается и не публикуется в registry:** репозиторий — это compose-файл, конфигурация и документация. Всё, что нужно, задаётся переменными окружения.
+
+## Архитектура
+
+```text
+┌──────────────────────────── Docker Desktop / WSL2 ────────────────────────────┐
+│                                                                                │
+│  ┌──────────────┐      DNS       ┌──────────────┐      DNS      ┌───────────┐  │
+│  │   mihomo     │ ─────────────▶ │   Pi-hole    │ ────────────▶ │ upstream  │  │
+│  │ :1080 proxy  │                │   :53 DNS    │               │ 1.1.1.1   │  │
+│  │ :9090 UI     │                │   :8080 UI   │               └───────────┘  │
+│  └──────┬───────┘                └──────┬───────┘                              │
+│         │ published                     │ published                           │
+└─────────┼───────────────────────────────┼──────────────────────────────────────┘
+          │                               │
+     127.0.0.1:1080                  127.0.0.1:53
+     127.0.0.1:9090                  127.0.0.1:8080
+```
+
+Запрос идёт так: приложение → прокси mihomo → mihomo спрашивает домен у Pi-hole → Pi-hole фильтрует рекламу и спрашивает upstream. Поэтому блокировка работает и для трафика через прокси.
+
+DNS-листенер самого mihomo отключён (`DNS_LISTEN=""`), порт 53 принадлежит только Pi-hole.
+
+## Требования
+
+- Windows 10/11, Docker Desktop с бэкендом WSL2.
+- Свободные порты: `53/tcp`, `53/udp`, `1080`, `8080`, `9090`.
+
+Проверка портов и состояния Docker:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check-ports.ps1
+```
+
+## Быстрый старт
+
+```powershell
+Copy-Item .env.example .env
+notepad .env          # задайте PIHOLE_PASSWORD и, при необходимости, SRV1/SUB1
+docker compose up -d
+docker compose ps
+```
+
+Проверка:
+
+```powershell
+curl.exe -x http://127.0.0.1:1080 https://ifconfig.me
+curl.exe -x socks5h://127.0.0.1:1080 https://ifconfig.me
+nslookup example.com 127.0.0.1
+```
+
+Панели:
+
+- Pi-hole — <http://127.0.0.1:8080/admin>, пароль из `PIHOLE_PASSWORD`;
+- mihomo — <http://127.0.0.1:9090/ui>, секрет из `data/.ui_secret` (создаётся при первом запуске).
+
+Если панель mihomo отдаёт 404, задайте в `.env` ссылку на UI и перезапустите:
+
+```dotenv
+EXTERNAL_UI_URL='https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip'
+```
+
+```powershell
+docker compose up -d mihomo
+```
+
+## Переменные окружения
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `MIHOMO_IMAGE` | `wiktorbgu/mihomo-mikrotik:latest` | образ mihomo, можно закрепить версию |
+| `PIHOLE_IMAGE` | `pihole/pihole:latest` | образ Pi-hole |
+| `BIND_ADDR` | `127.0.0.1` | адрес публикации прокси и DNS |
+| `MIXED_PORT` | `1080` | HTTP + SOCKS5 прокси |
+| `UI_PORT` | `9090` | API и панель mihomo |
+| `LOG_LEVEL` | `info` | уровень логов mihomo |
+| `DNS_NAMESERVER` | `pihole#53` | резолвер mihomo |
+| `DNS_DEFAULT_NAMESERVER` | `1.1.1.1` | bootstrap-резолвер |
+| `DNS_PROXY_SERVER_NAMESERVER` | `1.1.1.1` | резолвер имён прокси-серверов |
+| `PIHOLE_PASSWORD` | — | пароль панели Pi-hole (обязателен) |
+| `PIHOLE_DNS_PORT` | `53` | внешний DNS-порт Pi-hole |
+| `PIHOLE_WEB_PORT` | `8080` | панель Pi-hole |
+| `PIHOLE_UPSTREAM_DNS` | `1.1.1.1;8.8.8.8` | upstream Pi-hole через `;` |
+| `PIHOLE_DNS_LISTENING_MODE` | `ALL` | нужно для Docker bridge-сети |
+| `TZ` | `Europe/Moscow` | часовой пояс контейнеров |
+| `SRV1`, `SUB1`, … | — | серверы и подписки mihomo |
+| `UI_SECRET` | авто | секрет панели mihomo |
+
+`scripts/desktop-init.sh` — небольшой оригинальный слой для Docker Desktop: убирает CRLF из `data/awg/*.conf`, создаёт `data/.ui_secret` и передаёт управление штатному `entrypoint.sh` образа. Логика upstream не копируется и не изменяется.
+
+## Как mihomo использует Pi-hole
+
+```dotenv
+DNS_NAMESERVER=pihole#53
+DNS_DEFAULT_NAMESERVER=1.1.1.1
+DNS_PROXY_SERVER_NAMESERVER=1.1.1.1
+```
+
+- `pihole#53` — имя сервиса в сети compose и порт;
+- `depends_on: service_healthy` — mihomo стартует после готовности Pi-hole;
+- `DNS_PROXY_SERVER_NAMESERVER` резолвит имена самих прокси-серверов напрямую, чтобы не было петли.
+
+Если блокировка через прокси не нужна, поставьте `DNS_NAMESERVER=1.1.1.1` — стек продолжит работать.
+
+Pi-hole отправляет запросы upstream напрямую. DNS через прокси (DoH/DoT) — отдельная задача: можно поднять `cloudflared`/`dnscrypt-proxy` и указать его как upstream Pi-hole.
+
+## DNS для Windows
+
+Только этот ПК:
+
+```powershell
+Get-NetAdapter
+Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses 127.0.0.1
+# вернуть автоматически:
+Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ResetServerAddresses
+```
+
+Вся домашняя сеть: `BIND_ADDR=0.0.0.0`, разрешить `53/tcp` и `53/udp` в брандмауэре для частной сети и указать DNS = IP этого ПК в DHCP роутера.
+
+> Не открывайте 53 в интернет — это открытый резолвер и риск DNS-амплификации.
+
+## DNS для WSL
+
+Предпочтительно зеркальный режим сети (Windows 11 22H2+). В `%UserProfile%\.wslconfig`:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+Затем `wsl --shutdown`. В WSL:
+
+```ini
+# /etc/wsl.conf
+[network]
+generateResolvConf = false
+```
+
+```text
+# /etc/resolv.conf
+nameserver 127.0.0.1
+```
+
+В NAT-режиме `127.0.0.1` указывает на саму WSL, поэтому используйте IP шлюза WSL (адрес Windows в виртуальной сети).
+
+## Порт 53 занят
+
+Самая частая причина на Windows — служба **SharedAccess** (Internet Connection Sharing):
+
+```powershell
+Get-NetUDPEndpoint -LocalPort 53
+Get-NetTCPConnection -LocalPort 53 -State Listen
+Get-CimInstance Win32_Service -Filter "ProcessId=<PID>" | Select-Object Name,DisplayName
+```
+
+Если это ICS:
+
+```powershell
+Stop-Service SharedAccess
+Set-Service SharedAccess -StartupType Manual
+```
+
+⚠️ Отключится «Общий доступ к подключению к Интернету» и мобильный хот-спот, если они используются. Альтернатива — `PIHOLE_DNS_PORT=5353`, но системный DNS Windows на нестандартный порт переключить нельзя.
+
+## Доступ из локальной сети
+
+По умолчанию всё слушает `127.0.0.1`. При `BIND_ADDR=0.0.0.0` становятся доступны прокси (`1080`) и DNS (`53`), панели остаются на localhost.
+
+В upstream-шаблоне **нет авторизации прокси**, поэтому открывать `1080` в LAN не рекомендуется. Если это всё же нужно, заведите собственный конфиг:
+
+```dotenv
+CONFIG=config.yaml
+```
+
+и положите файл `data/config.yaml` (тогда `envsubst` не применяется — все значения пишутся вручную). В нём можно добавить:
+
+```yaml
+authentication:
+  - "user:long-password"
+```
+
+## Обновление
+
+```powershell
+docker compose pull
+docker compose up -d
+```
+
+Для воспроизводимости закрепите версии в `.env`:
+
+```dotenv
+MIHOMO_IMAGE=wiktorbgu/mihomo-mikrotik:v1.19.34
+PIHOLE_IMAGE=pihole/pihole:2026.01.0
+```
+
+## Диагностика
+
+```powershell
+docker compose ps
+docker compose logs -f
+docker compose logs -f mihomo
+docker compose logs -f pihole
+```
+
+- **В логах mihomo `nft`/`iptables`/`apk`** — upstream-entrypoint рассчитан на MikroTik; в Docker Desktop эти шаги не нужны и безвредны.
+- **Pi-hole unhealthy** — чаще всего занят порт 53 или не задан `PIHOLE_PASSWORD`.
+- **mihomo не стартует** — проверьте, что Pi-hole healthy.
+- **Панель mihomo 404** — задайте `EXTERNAL_UI_URL`.
+- **Прокси не работает** — `curl.exe -x http://127.0.0.1:1080 https://ifconfig.me` и `docker compose logs mihomo`.
+- **WSL не видит localhost** — включите `networkingMode=mirrored` и выполните `wsl --shutdown`.
+- **`data/` принадлежит root** — `sudo chown -R $USER:$USER data` внутри WSL.
+
+## Безопасность
+
+- Прокси, DNS и панели по умолчанию доступны только с этого ПК.
+- `.env`, `data/` и `pihole/etc-pihole/` исключены из git.
+- Секрет панели mihomo хранится в `data/.ui_secret`; не коммитьте `data/`.
+- Никогда не публикуйте `53`, `1080`, `9090` в интернет.
+
+## Лицензии
+
+Код этого репозитория (compose, скрипты, документация) — MIT, см. [LICENSE](LICENSE).
+
+Стек использует стороннее ПО, которое не входит в репозиторий и загружается как образы:
+
+- [mihomo](https://github.com/MetaCubeX/mihomo) — GPL-3.0;
+- [wiktorbgu/mihomo-mikrotik](https://hub.docker.com/r/wiktorbgu/mihomo-mikrotik) — базовый образ и entrypoint (у upstream не указана лицензия, поэтому файлы проекта не копируются в этот репозиторий);
+- [Pi-hole](https://github.com/pi-hole/pi-hole) — MIT.
+
+Подробности — в [NOTICE](NOTICE).

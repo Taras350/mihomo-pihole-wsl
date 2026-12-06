@@ -1,0 +1,74 @@
+name: mihomo-pihole-wsl
+
+services:
+  pihole:
+    image: ${PIHOLE_IMAGE:-pihole/pihole:latest}
+    container_name: pihole
+    hostname: pihole
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Moscow}
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD:?Set PIHOLE_PASSWORD in .env}
+      # Куда Pi-hole отправляет запросы дальше. Не указывайте здесь pihole —
+      # получится петля.
+      FTLCONF_dns_upstreams: "${PIHOLE_UPSTREAM_DNS:-1.1.1.1;8.8.8.8}"
+      # ALL нужен, чтобы отвечать контейнеру mihomo из другой подсети.
+      FTLCONF_dns_listeningMode: "${PIHOLE_DNS_LISTENING_MODE:-ALL}"
+      FTLCONF_dhcp_active: "false"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${PIHOLE_DNS_PORT:-53}:53/tcp"
+      - "${BIND_ADDR:-127.0.0.1}:${PIHOLE_DNS_PORT:-53}:53/udp"
+      # Веб-панель всегда только на localhost.
+      - "127.0.0.1:${PIHOLE_WEB_PORT:-8080}:80/tcp"
+    volumes:
+      - ./pihole/etc-pihole:/etc/pihole
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mihomo:
+    # Официальный образ upstream. Ничего не собираем и не публикуем в registry.
+    image: ${MIHOMO_IMAGE:-wiktorbgu/mihomo-mikrotik:latest}
+    container_name: mihomo
+    restart: unless-stopped
+    depends_on:
+      pihole:
+        condition: service_healthy
+    # Тонкий слой совместимости с Docker Desktop: LF для AWG-конфигов,
+    # секрет панели, затем exec штатного /entrypoint.sh из образа.
+    entrypoint: ["tini", "--", "/bin/sh", "/opt/desktop-init.sh"]
+    # .env передаётся целиком: так работают динамические SRV1/SUB1/AWG-переменные.
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Europe/Moscow}
+      MIXED_PORT: "${MIXED_PORT:-1080}"
+      UI_PORT: "${UI_PORT:-9090}"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+      # Docker Desktop: DNS-листенер mihomo не нужен, порт 53 у Pi-hole.
+      DNS_LISTEN: ""
+      IPV6: "false"
+
+      # Резолвер mihomo — Pi-hole по имени сервиса в сети compose.
+      DNS_NAMESERVER: "${DNS_NAMESERVER:-pihole#53}"
+      DNS_DEFAULT_NAMESERVER: "${DNS_DEFAULT_NAMESERVER:-1.1.1.1}"
+      DNS_PROXY_SERVER_NAMESERVER: "${DNS_PROXY_SERVER_NAMESERVER:-1.1.1.1}"
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${MIXED_PORT:-1080}:${MIXED_PORT:-1080}/tcp"
+      - "127.0.0.1:${UI_PORT:-9090}:${UI_PORT:-9090}/tcp"
+    volumes:
+      - ./data:/etc/mihomo
+      - ./scripts/desktop-init.sh:/opt/desktop-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $${MIXED_PORT:-1080}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

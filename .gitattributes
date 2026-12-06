@@ -1,0 +1,12 @@
+* text=auto
+
+# Shell-скрипты монтируются в Linux-контейнер — только LF.
+*.sh text eol=lf
+
+# PowerShell и Windows-скрипты — CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf

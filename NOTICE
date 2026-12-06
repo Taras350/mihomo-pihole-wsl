@@ -1,0 +1,45 @@
+mihomo-pihole-wsl
+=================
+
+This repository contains only original configuration, documentation and a
+small compatibility script. It does not redistribute upstream source code.
+
+Third-party components
+----------------------
+
+1. mihomo (Clash.Meta)
+   https://github.com/MetaCubeX/mihomo
+   License: GPL-3.0
+   Distributed only as a container image pulled at runtime.
+
+2. wiktorbgu/mihomo-mikrotik
+   https://hub.docker.com/r/wiktorbgu/mihomo-mikrotik
+   Base container image and its entrypoint. The upstream project does not
+   declare a license. Therefore its files (entrypoint.sh, default_config.yaml)
+   are NOT copied into this repository; only the published image is used.
+
+3. Pi-hole
+   https://github.com/pi-hole/pi-hole
+   License: MIT
+   Used as the official pihole/pihole container image.
+
+Original files
+--------------
+
+The following files are original work of this project and are licensed
+under the MIT License (see LICENSE):
+
+- docker-compose.yml
+- scripts/desktop-init.sh
+- scripts/check-ports.ps1
+- README.md, NOTICE, .env.example
+
+scripts/desktop-init.sh runs before the upstream entrypoint and only prepares
+the environment (CRLF removal, UI secret generation). It then execs the
+unmodified upstream /entrypoint.sh from the image.
+
+No warranty
+-----------
+
+The software is provided "as is", without warranty of any kind. Use at your
+own risk. Never expose DNS or proxy ports directly to the Internet.
