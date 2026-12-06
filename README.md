@@ -81,9 +81,12 @@ docker compose up -d mihomo
 | `MIXED_PORT` | `1080` | HTTP + SOCKS5 прокси |
 | `UI_PORT` | `9090` | API и панель mihomo |
 | `LOG_LEVEL` | `info` | уровень логов mihomo |
-| `DNS_NAMESERVER` | `pihole#53` | резолвер mihomo |
-| `DNS_DEFAULT_NAMESERVER` | `1.1.1.1` | bootstrap-резолвер |
+| `DNS_NAMESERVER` | `10.89.0.2` | резолвер mihomo — Pi-hole по IP |
+| `DNS_DEFAULT_NAMESERVER` | `127.0.0.11` | bootstrap-резолвер (Docker DNS) |
 | `DNS_PROXY_SERVER_NAMESERVER` | `1.1.1.1` | резолвер имён прокси-серверов |
+| `DNS_RESPECT_RULES` | `false` | DNS к Pi-hole идёт напрямую |
+| `STACK_SUBNET` | `10.89.0.0/24` | подсеть стека |
+| `PIHOLE_IP` | `10.89.0.2` | статический IP Pi-hole |
 | `PIHOLE_PASSWORD` | — | пароль панели Pi-hole (обязателен) |
 | `PIHOLE_DNS_PORT` | `53` | внешний DNS-порт Pi-hole |
 | `PIHOLE_WEB_PORT` | `8080` | панель Pi-hole |
@@ -98,14 +101,24 @@ docker compose up -d mihomo
 ## Как mihomo использует Pi-hole
 
 ```dotenv
-DNS_NAMESERVER=pihole#53
-DNS_DEFAULT_NAMESERVER=1.1.1.1
+DNS_NAMESERVER=10.89.0.2
+DNS_DEFAULT_NAMESERVER=127.0.0.11
 DNS_PROXY_SERVER_NAMESERVER=1.1.1.1
+DNS_RESPECT_RULES=false
 ```
 
-- `pihole#53` — имя сервиса в сети compose и порт;
+- `10.89.0.2` — статический IP Pi-hole в сети стека (задан в `docker-compose.yml`). mihomo надёжно работает с IP-адресом резолвера, а не с именем контейнера;
+- `127.0.0.11` — встроенный DNS Docker, нужен только для bootstrap;
+- `DNS_RESPECT_RULES=false` — запросы к Pi-hole идут напрямую, а не через цепочку прокси;
 - `depends_on: service_healthy` — mihomo стартует после готовности Pi-hole;
 - `DNS_PROXY_SERVER_NAMESERVER` резолвит имена самих прокси-серверов напрямую, чтобы не было петли.
+
+Подсеть `10.89.0.0/24` выбрана, чтобы не пересекаться с типичными `172.17–172.31`. Если она конфликтует с вашей сетью или VPN, поменяйте одновременно `STACK_SUBNET`, `PIHOLE_IP` и `DNS_NAMESERVER`, затем пересоздайте стек:
+
+```powershell
+docker compose down
+docker compose up -d
+```
 
 Если блокировка через прокси не нужна, поставьте `DNS_NAMESERVER=1.1.1.1` — стек продолжит работать.
 
@@ -167,7 +180,7 @@ Stop-Service SharedAccess
 Set-Service SharedAccess -StartupType Manual
 ```
 
-⚠️ Отключится «Общий доступ к подключению к Интернету» и мобильный хот-спот, если они используются. Альтернатива — `PIHOLE_DNS_PORT=5353`, но системный DNS Windows на нестандартный порт переключить нельзя.
+⚠️ Отключится «Общий доступ к подключению к Интернету» и мобильный хот-спот, если они используются. Альтернатива — любой свободный порт, например `PIHOLE_DNS_PORT=15353` (порт 5353 часто занят mDNS), но системный DNS Windows на нестандартный порт переключить нельзя.
 
 ## Доступ из локальной сети
 
@@ -210,6 +223,8 @@ docker compose logs -f pihole
 ```
 
 - **В логах mihomo `nft`/`iptables`/`apk`** — upstream-entrypoint рассчитан на MikroTik; в Docker Desktop эти шаги не нужны и безвредны.
+- **`Listener tun-in listen err`** — upstream включает TUN-листенер; в Docker Desktop нет `/dev/net/tun`, на работу прокси это не влияет.
+- **`dial udp ...: no such device`** — сменились IP или подсеть: проверьте, что `PIHOLE_IP` и `DNS_NAMESERVER` совпадают, затем `docker compose down && docker compose up -d`.
 - **Pi-hole unhealthy** — чаще всего занят порт 53 или не задан `PIHOLE_PASSWORD`.
 - **mihomo не стартует** — проверьте, что Pi-hole healthy.
 - **Панель mihomo 404** — задайте `EXTERNAL_UI_URL`.

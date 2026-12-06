@@ -20,6 +20,10 @@ services:
       - "${BIND_ADDR:-127.0.0.1}:${PIHOLE_DNS_PORT:-53}:53/udp"
       # Веб-панель всегда только на localhost.
       - "127.0.0.1:${PIHOLE_WEB_PORT:-8080}:80/tcp"
+    networks:
+      default:
+        # Статический IP: mihomo обращается к Pi-hole по IP, а не по имени.
+        ipv4_address: ${PIHOLE_IP:-10.89.0.2}
     volumes:
       - ./pihole/etc-pihole:/etc/pihole
     logging:
@@ -51,9 +55,10 @@ services:
       DNS_LISTEN: ""
       IPV6: "false"
 
-      # Резолвер mihomo — Pi-hole по имени сервиса в сети compose.
-      DNS_NAMESERVER: "${DNS_NAMESERVER:-pihole#53}"
-      DNS_DEFAULT_NAMESERVER: "${DNS_DEFAULT_NAMESERVER:-1.1.1.1}"
+      # Резолвер mihomo — Pi-hole по статическому IP в сети стека.
+      DNS_NAMESERVER: "${DNS_NAMESERVER:-10.89.0.2}"
+      # 127.0.0.11 — встроенный DNS Docker (bootstrap).
+      DNS_DEFAULT_NAMESERVER: "${DNS_DEFAULT_NAMESERVER:-127.0.0.11}"
       DNS_PROXY_SERVER_NAMESERVER: "${DNS_PROXY_SERVER_NAMESERVER:-1.1.1.1}"
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${MIXED_PORT:-1080}:${MIXED_PORT:-1080}/tcp"
@@ -72,3 +77,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${STACK_SUBNET:-10.89.0.0/24}
