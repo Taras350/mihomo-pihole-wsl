@@ -65,6 +65,7 @@ services:
       - "127.0.0.1:${UI_PORT:-9090}:${UI_PORT:-9090}/tcp"
     volumes:
       - ./data:/etc/mihomo
+      - ./templates:/opt/templates:ro
       - ./scripts/desktop-init.sh:/opt/desktop-init.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 $${MIXED_PORT:-1080}"]

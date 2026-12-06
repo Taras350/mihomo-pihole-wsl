@@ -71,6 +71,53 @@ EXTERNAL_UI_URL='https://github.com/Zephyruso/zashboard/releases/latest/download
 docker compose up -d mihomo
 ```
 
+## Шаблоны правил
+
+В каталоге `templates/` лежат готовые шаблоны конфигурации из проекта
+[Viktor45/mh-templates](https://github.com/Viktor45/mh-templates) (лицензия MIT,
+ревизия зафиксирована в `templates/SOURCE.md`). Они определяют набор правил
+маршрутизации и прокси-групп.
+
+| Шаблон | Размер | Для чего |
+|---|---|---|
+| `stargate-nano.yaml` | ~19 КБ | минимум правил, самый лёгкий |
+| `stargate-mini.yaml` | ~33 КБ | средний набор |
+| `stargate-lite.yaml` | ~41 КБ | базовый сбалансированный |
+| `stargate.yaml` | ~52 КБ | полный, для тонкой настройки |
+| `stargate-area.yaml` | ~42 КБ | отдельные группы по странам |
+| `stargate-chain.yaml` | ~46 КБ | цепочки через российские серверы |
+
+Выбор задаётся переменной `CONFIG` в `.env`. Переключать удобнее скриптом —
+он сам правит `.env` и пересоздаёт контейнер:
+
+```powershell
+.\scripts\use-template.ps1                 # меню со списком
+.\scripts\use-template.ps1 stargate-lite.yaml
+```
+
+Если PowerShell блокирует запуск скриптов (`ExecutionPolicy`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\use-template.ps1
+```
+
+Для Linux/macOS/WSL есть `./scripts/use-template.sh` с тем же поведением.
+
+Важно: **в самой веб-панели mihomo нет выбора шаблонов** — панель показывает
+уже собранный конфиг. Скрипт делает то же, что ручное редактирование `CONFIG`
+и `docker compose up -d --force-recreate mihomo`, после чего в панели
+появляются новые группы (`SELECTOR`, `AUTO`, страновые и т. п.).
+
+Пока серверы подписки не отвечают (см. раздел «Диагностика»), шаблон будет
+пытаться выпускать трафик через недоступный узел. В этом случае откройте
+панель → **Proxies** → группа **SELECTOR** → выберите **DIRECT**. Выбор
+запоминается (`STORE_SELECTED=true`) и переживает перезапуск. Когда узлы
+заработают, там же верните **AUTO**.
+
+Шаблоны `stargate-area.yaml` и `stargate-chain.yaml` используют скрипты из
+`area/user_sh` и `chain/user_sh`. Они копируются автоматически и срабатывают
+только при совпадении `CONFIG`, поэтому конфликтов нет.
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -81,6 +128,7 @@ docker compose up -d mihomo
 | `MIXED_PORT` | `1080` | HTTP + SOCKS5 прокси |
 | `UI_PORT` | `9090` | API и панель mihomo |
 | `LOG_LEVEL` | `info` | уровень логов mihomo |
+| `CONFIG` | `default_config.yaml` | выбранный шаблон правил из `templates/` |
 | `DNS_NAMESERVER` | `10.89.0.2` | резолвер mihomo — Pi-hole по IP |
 | `DNS_DEFAULT_NAMESERVER` | `127.0.0.11` | bootstrap-резолвер (Docker DNS) |
 | `DNS_PROXY_SERVER_NAMESERVER` | `1.1.1.1` | резолвер имён прокси-серверов |

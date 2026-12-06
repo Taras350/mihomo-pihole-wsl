@@ -23,6 +23,13 @@ Third-party components
    License: MIT
    Used as the official pihole/pihole container image.
 
+4. Viktor45/mh-templates
+   https://github.com/Viktor45/mh-templates
+   License: MIT
+   The files under templates/ are vendored from this project (pinned revision
+   in templates/SOURCE.md) and keep their own LICENSE file. They are not
+   modified, except that line endings are normalized to LF at container start.
+
 Original files
 --------------
 
@@ -31,12 +38,14 @@ under the MIT License (see LICENSE):
 
 - docker-compose.yml
 - scripts/desktop-init.sh
+- scripts/use-template.ps1
+- scripts/use-template.sh
 - scripts/check-ports.ps1
 - README.md, NOTICE, .env.example
 
 scripts/desktop-init.sh runs before the upstream entrypoint and only prepares
-the environment (CRLF removal, UI secret generation). It then execs the
-unmodified upstream /entrypoint.sh from the image.
+the environment (CRLF removal, UI secret generation, template sync). It then
+execs the unmodified upstream /entrypoint.sh from the image.
 
 No warranty
 -----------
