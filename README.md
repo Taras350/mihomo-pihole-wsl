@@ -7,6 +7,12 @@
 
 mihomo берётся готовым образом [wiktorbgu/mihomo-mikrotik](https://hub.docker.com/r/wiktorbgu/mihomo-mikrotik), Pi-hole — официальным `pihole/pihole`. **Ничего не собирается и не публикуется в registry:** репозиторий — это compose-файл, конфигурация и документация. Всё, что нужно, задаётся переменными окружения.
 
+**С чего начать**
+
+- **Docker Desktop на Windows:** [быстрый старт в PowerShell](#быстрый-старт).
+- **Docker Engine внутри WSL2:** [пошаговая инструкция для Ubuntu](docs/wsl-docker-engine.md).
+- Стек уже запущен? [Выбор шаблона](#шаблоны-правил) · [Настройка DNS в Windows](#dns-для-windows) · [Диагностика](#диагностика).
+
 ## Архитектура
 
 ```text
@@ -42,9 +48,22 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-ports.ps1
 
 ## Быстрый старт
 
+Откройте PowerShell. Если проект ещё не скачан, клонируйте его:
+
+```powershell
+git clone https://github.com/Taras350/mihomo-pihole-wsl.git
+cd mihomo-pihole-wsl
+```
+
+Без Git: **Code → Download ZIP** на странице репозитория, затем распакуйте архив
+и откройте PowerShell в папке с `docker-compose.yml`.
+
+Для первого запуска создайте `.env` и задайте `PIHOLE_PASSWORD`.
+`SRV1` и `SUB1` нужны, если хотите использовать удалённые прокси-узлы.
+
 ```powershell
 Copy-Item .env.example .env
-notepad .env          # задайте PIHOLE_PASSWORD и, при необходимости, SRV1/SUB1
+notepad .env
 docker compose up -d
 docker compose ps
 ```
@@ -56,6 +75,11 @@ curl.exe -x http://127.0.0.1:1080 https://ifconfig.me
 curl.exe -x socks5h://127.0.0.1:1080 https://ifconfig.me
 nslookup example.com 127.0.0.1
 ```
+
+Первые две команды проверяют HTTP- и SOCKS5-прокси; `nslookup` проверяет,
+что Pi-hole отвечает на DNS-запросы. Чтобы убедиться, что DNS-запрос через SOCKS5
+дошёл до Pi-hole, откройте **Query Log** и найдите запрошенный домен. Если ответа
+нет, попробуйте домен, который ещё не запрашивали: mihomo может использовать кэш.
 
 Панели:
 
@@ -75,7 +99,9 @@ docker compose up -d mihomo
 ## Запуск в WSL без Docker Desktop
 
 Стек можно поднять на Docker Engine, установленном прямо в WSL. Docker Desktop
-при этом не нужен, а порты WSL2 пробрасываются в Windows как `127.0.0.1`.
+при этом не нужен. При включённом пробросе localhost Windows может обращаться
+к прокси и веб-панелям через `127.0.0.1`. DNS из Windows проверяйте отдельно:
+доступ к веб-панелям по TCP не означает, что работает DNS по UDP.
 
 Полная пошаговая инструкция: **[docs/wsl-docker-engine.md](docs/wsl-docker-engine.md)** —
 установка WSL и Docker Engine, откуда скачать проект и куда его положить,
@@ -210,7 +236,10 @@ Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ServerAddresses 127.0.0.1
 Set-DnsClientServerAddress -InterfaceAlias "Ethernet" -ResetServerAddresses
 ```
 
-Вся домашняя сеть: `BIND_ADDR=0.0.0.0`, разрешить `53/tcp` и `53/udp` в брандмауэре для частной сети и указать DNS = IP этого ПК в DHCP роутера.
+Вся домашняя сеть: `BIND_ADDR=0.0.0.0` публикует и DNS, и прокси.
+Разрешите в брандмауэре для частной сети только `53/tcp` и `53/udp`,
+а в DHCP роутера укажите IP этого ПК как DNS. См. также
+[доступ из локальной сети](#доступ-из-локальной-сети).
 
 > Не открывайте 53 в интернет — это открытый резолвер и риск DNS-амплификации.
 
