@@ -30,7 +30,8 @@ DNS-листенер самого mihomo отключён (`DNS_LISTEN=""`), п�
 
 ## Требования
 
-- Windows 10/11, Docker Desktop с бэкендом WSL2.
+- Windows 10/11, Docker Desktop с бэкендом WSL2 **или** Docker Engine внутри WSL
+  (см. [docs/wsl-docker-engine.md](docs/wsl-docker-engine.md)).
 - Свободные порты: `53/tcp`, `53/udp`, `1080`, `8080`, `9090`.
 
 Проверка портов и состояния Docker:
@@ -69,6 +70,32 @@ EXTERNAL_UI_URL='https://github.com/Zephyruso/zashboard/releases/latest/download
 
 ```powershell
 docker compose up -d mihomo
+```
+
+## Запуск в WSL без Docker Desktop
+
+Стек можно поднять на Docker Engine, установленном прямо в WSL. Docker Desktop
+при этом не нужен, а порты WSL2 пробрасываются в Windows как `127.0.0.1`.
+
+Полная пошаговая инструкция: **[docs/wsl-docker-engine.md](docs/wsl-docker-engine.md)** —
+установка WSL и Docker Engine, откуда скачать проект и куда его положить,
+настройка `.env`, проверка, автозапуск и типовые ошибки.
+
+Короткая версия (внутри WSL):
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+sudo usermod -aG docker "$USER"
+# выйти и зайти в WSL заново
+
+git clone https://github.com/Taras350/mihomo-pihole-wsl.git ~/mihomo-pihole-wsl
+cd ~/mihomo-pihole-wsl
+cp .env.example .env
+nano .env          # PIHOLE_PASSWORD, CONFIG, SUB1
+docker compose up -d
+docker compose ps
 ```
 
 ## Шаблоны правил
